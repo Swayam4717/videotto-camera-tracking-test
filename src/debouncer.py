@@ -37,4 +37,52 @@ def debounce_speaker_ids(speaker_track_ids, min_hold_frames=15):
         >>> debounce_speaker_ids([None]*10 + [0]*50, min_hold_frames=15)
         [None]*10 + [0]*50  # None segments are untouched
     """
-    raise NotImplementedError("TODO: Implement this function — see docstring for spec")
+    if not speaker_track_ids:
+        return []
+    if min_hold_frames <= 1:
+        return list(speaker_track_ids) 
+    #Run-length encode into mutable dicts
+    runs = []
+    start = 0
+    current_id = speaker_track_ids[0]
+    for idx in range(1, len(speaker_track_ids)):
+        if speaker_track_ids[idx] != current_id:
+            runs.append({
+                "track_id": current_id,
+                "start": start,
+                "length": idx - start
+            })
+            current_id = speaker_track_ids[idx]
+            start = idx
+    runs.append(
+        {
+            "track_id" : current_id,
+            "start" : start,
+            "length" : len(speaker_track_ids) - start
+        }
+    )
+    def is_stable(run):
+        return run["track_id"] is not None and run['length'] >= min_hold_frames
+    #Replace short non None runs with nearest stable ID
+    for i, run in enumerate(runs):
+        if run["track_id"] is None or is_stable(run):
+            continue
+        replacement = None
+        # Prefer Previous Stable Run
+        for j in range(i - 1, -1, -1):
+            if is_stable(runs[j]):
+                replacement = runs[j]["track_id"]
+                break
+        #If no previous stable run, look forward
+        if replacement is None:
+            for j in range( i + 1 , len(runs)):
+                if is_stable(runs[j]):
+                    replacement = runs[j]["track_id"]
+                    break
+        if replacement is not None:
+            run['track_id'] = replacement
+    #Expand back to per-frame list
+    debounced = []
+    for run in runs:
+        debounced.extend([run["track_id"]] * run["length"])
+    return debounced
